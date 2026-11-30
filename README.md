@@ -12,7 +12,7 @@ Install from PyPI:
 pip install pixtreme-transport-nvdec
 ```
 
-For a uv project, use `uv add pixtreme-transport-nvdec`. The installer resolves the `pixtreme>=2.35.0` dependency from PyPI. CuPy is not a dependency of this package or of pixtreme; install it yourself only when your own code uses CuPy arrays. The transport core is not required for the decoder's Python API. The same wheel is also attached to each [GitHub Release](https://github.com/sync-dev-org/pixtreme-transport-nvdec/releases) with its SHA-256 checksum.
+For a uv project, use `uv add pixtreme-transport-nvdec`. The installer resolves the `pixtreme>=2.35.1` dependency from PyPI. CuPy is not a dependency of this package or of pixtreme; install it yourself only when your own code uses CuPy arrays. The transport core is not required for the decoder's Python API. The same wheel is also attached to each [GitHub Release](https://github.com/sync-dev-org/pixtreme-transport-nvdec/releases) with its SHA-256 checksum.
 
 ## Supported environments
 
@@ -40,12 +40,12 @@ Each [GitHub Release](https://github.com/sync-dev-org/pixtreme-transport-nvdec/r
 provides a prebuilt Linux x86_64 SDK. C and C++ applications can use its
 installed CMake package without installing Python wheels or compiling either
 library. Obtain pixtreme's SDK separately and extract both SDKs into one prefix.
-For a release built with pixtreme 2.35.0, run the following commands in a new
+For a release built with pixtreme 2.35.1, run the following commands in a new
 directory, replacing `X.Y.Z` with the decoder release version:
 
 ```bash
 nvdec_version=X.Y.Z
-pixtreme_version=2.35.0
+pixtreme_version=2.35.1
 nvdec_release="https://github.com/sync-dev-org/pixtreme-transport-nvdec/releases/download/v$nvdec_version"
 pixtreme_release="https://github.com/sync-dev-org/pixtreme/releases/download/v$pixtreme_version"
 native_prefix="$PWD/native-sdk"
@@ -257,7 +257,24 @@ without a copy; a second take is a recoverable `InvalidState` error. The
 `PixelBuffer` declares its pixtreme format, bit depth and alignment, the
 offset and pitch of each plane, and the display size. 4:2:0 pictures use
 `nv12`, `p010` and `p012`; 4:2:2 pictures use `nv16`, `p210` and `p212`; 4:4:4
-pictures use `yuv444p`, `yuv444p10msb` and `yuv444p12msb`. Two-byte samples
+pictures use `yuv444p`, `yuv444p10msb` and `yuv444p12msb`, except when their
+H.273 matrix is 0 (Identity): those pictures use `gbrp`, `gbrp10msb` and
+`gbrp12msb`. Their G, B and R planes share the Y, Cb and Cr surface,
+offsets, pitches and samples, without conversion. GBR pictures declare no
+matrix and keep the signalled range, colorspace and gamma; 4:4:4 siting stays
+unknown. The optional matrix fallback selects GBR only when the bitstream
+does not declare a matrix. A fallback of 0 on a non-4:4:4 picture leaves its
+YUV (or gray) format and unknown matrix. H.265, H.264, AV1 and VP9 bitstreams
+that declare Identity without 4:4:4 sampling are refused as recoverable
+`invalid_input`, before decoding the picture; later valid access units can
+still decode. VP9's Identity declaration is CS_RGB. This constraint is not
+applied to other codecs.
+
+GBR range stays unknown when the bitstream signals none. In particular,
+H.265 without a range declaration and with fallback matrix 0 does not
+acquire H.265's inferred legal range: pixtreme reads this unknown-range GBR
+picture at full scale. To use legal scale, provide a stream that signals
+range or explicitly declare `legal` through pixtreme. Two-byte samples
 store d significant bits at bits 16-d through 15, with zero lower bits. The
 surface holds the whole coded picture, and each plane's offset points at the
 display region's top left. Its use records order reads after the decoder's
