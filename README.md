@@ -12,7 +12,7 @@ Install from PyPI:
 pip install pixtreme-transport-nvdec
 ```
 
-For a uv project, use `uv add pixtreme-transport-nvdec`. The installer resolves the `pixtreme>=2.40.0` dependency from PyPI. CuPy is not a dependency of this package or of pixtreme; install it yourself only when your own code uses CuPy arrays. The transport core is not required for the decoder's Python API. The same wheel is also attached to each [GitHub Release](https://github.com/sync-dev-org/pixtreme-transport-nvdec/releases) with its SHA-256 checksum.
+For a uv project, use `uv add pixtreme-transport-nvdec`. The installer resolves the `pixtreme>=3.2.1` dependency from PyPI. CuPy is not a dependency of this package or of pixtreme; install it yourself only when your own code uses CuPy arrays. The transport core is not required for the decoder's Python API. The same wheel is also attached to each [GitHub Release](https://github.com/sync-dev-org/pixtreme-transport-nvdec/releases) with its SHA-256 checksum.
 
 ## Supported environments
 
@@ -20,7 +20,7 @@ The wheels support Linux x86_64 with glibc 2.28 or later (`manylinux_2_28_x86_64
 
 ## C and C++ APIs
 
-The shared library exposes C ABI version 9 through
+The shared library exposes C ABI version 10 through
 `pixtreme/nvdec/c/decoder.h`. The header-only C++17 wrapper is
 `pixtreme/nvdec/decoder.hpp`. Both interfaces are independent of the transport
 core and require no CUDA SDK headers. They lend each picture as a
@@ -40,12 +40,12 @@ Each [GitHub Release](https://github.com/sync-dev-org/pixtreme-transport-nvdec/r
 provides a prebuilt Linux x86_64 SDK. C and C++ applications can use its
 installed CMake package without installing Python wheels or compiling either
 library. Obtain pixtreme's SDK separately and extract both SDKs into one prefix.
-For a release built with pixtreme 2.40.0, run the following commands in a new
+For a release built with pixtreme 3.2.1, run the following commands in a new
 directory, replacing `X.Y.Z` with the decoder release version:
 
 ```bash
 nvdec_version=X.Y.Z
-pixtreme_version=2.40.0
+pixtreme_version=3.2.1
 nvdec_release="https://github.com/sync-dev-org/pixtreme-transport-nvdec/releases/download/v$nvdec_version"
 pixtreme_release="https://github.com/sync-dev-org/pixtreme/releases/download/v$pixtreme_version"
 native_prefix="$PWD/native-sdk"
@@ -60,9 +60,9 @@ mkdir -p "$native_prefix" nvdec-download pixtreme-download
 (
     cd pixtreme-download
     curl -fsSLO "$pixtreme_release/SHA256SUMS"
-    curl -fsSLO "$pixtreme_release/pixtreme-sdk-$pixtreme_version-manylinux_2_28_x86_64.tar.gz"
+    curl -fsSLO "$pixtreme_release/pixtreme-sdk-$pixtreme_version-cuda-manylinux_2_28_x86_64.tar.gz"
     sha256sum --check --ignore-missing SHA256SUMS
-    tar -xzf "pixtreme-sdk-$pixtreme_version-manylinux_2_28_x86_64.tar.gz" -C "$native_prefix"
+    tar -xzf "pixtreme-sdk-$pixtreme_version-cuda-manylinux_2_28_x86_64.tar.gz" -C "$native_prefix"
 )
 cmake -S /path/to/your/application -B build -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
@@ -74,7 +74,7 @@ The application uses `find_package(pixtreme_transport_nvdec CONFIG REQUIRED)`
 and links `pixtreme::transport_nvdec` as shown above. Preserve the extracted
 paths when deploying the SDKs together:
 `pixtreme/transport/nvdec/libpixtreme_nvdec.so` and
-`pixtreme/core/lib/libpixtreme.so.2`. The decoder retains its wheel filename,
+`pixtreme/core/lib/libpixtreme.so.3`. The decoder retains its wheel filename,
 SONAME and relative `$ORIGIN` runtime paths, and each process loads one
 pixtreme shared library. Native applications need neither a Python runtime
 nor CUDA SDK headers; decoding still needs the GPU and driver described above.
@@ -102,13 +102,17 @@ picture, including inherited VPS values for a multilayer SPS, whether or not
 motion and residual output is enabled. `has_profile` is zero for other codecs.
 Compatibility flag `general_profile_compatibility_flag[j]` occupies bit j of
 the mask. Interpret the values using H.265 Annex A; the decoder does not infer
-profile names. ABI version remains 9, and callers with the previous record's
-`struct_size` receive only their original fields.
+profile names. Callers that pass a record with an earlier `struct_size`
+receive only the fields that record contains.
 
-Rebuild native consumers against the ABI 9 headers and library together.
-ABI 9 adds the creation option `output_motion_and_residual` and disables
-H.265 motion and residual output by default. Consumers using those outputs
-must explicitly enable the option.
+Rebuild native consumers against the ABI 10 headers and library together.
+ABI 10 follows pixtreme 3: an access unit's optional owner record and a
+frame's owner reference use pixtreme's `pixtreme_cuda_owner_t` from
+`pixtreme/cuda.h`, whose `release` callback receives a CUDA stream
+(`pixtreme_cuda_stream_t`), in place of the removed `pixtreme_owner_t`.
+The creation option `output_motion_and_residual` disables H.265 motion and
+residual output by default; consumers using those outputs must explicitly
+enable the option.
 C++ callers compile the wrapper into their own binary. C callers use the
 `pixtreme_transport_nvdec_` functions directly. Consumers may use their own
 C++ compiler and standard library.
@@ -119,7 +123,7 @@ static `const char*`, or `nullptr` for an unknown value. C callers use
 `pixtreme_transport_nvdec_codec_name(int32_t codec)`, which returns `NULL` for
 unknown values. Neither operation creates a decoder or initializes CUDA, and
 the caller must not modify or free the string. The library defines the names
-once for C, C++ and Python; this addition keeps ABI version 9.
+once for C, C++ and Python.
 
 `Decoder(device, output_surfaces, threads=0, output_layer_set_index=0, codec=Codec::Hevc, output_motion_and_residual=false, color_fallback={})`
 requires an explicit positive number of pictures lent at once. A decoder
@@ -139,7 +143,7 @@ picture of a field pair; one VOP for MPEG-4 Part 2; one frame for VC-1, with or
 without its frame start code; one image for JPEG), optional configuration
 (Annex B start code headers, hvcC for H.265, avcC for H.264, av1C for AV1, or
 STRUCT_C and STRUCT_A as `CodecConfigurationFormat::Rcv` for VC-1 Simple and
-Main), optional timing and an optional `pixtreme_owner_t` record of the caller.
+Main), optional timing and an optional `pixtreme_cuda_owner_t` record of the caller.
 Bytes that hold more than one unit are invalid input. Decimal strings preserve timestamp precision. No packet type,
 random-access flag, or discontinuity flag is required.
 The decoder uses a unit's configuration only when its bytes or
@@ -178,12 +182,11 @@ In C, the options append `has_fallback_color_primaries` (`uint8_t`) and
 and `has_fallback_matrix_coefficients` / `fallback_matrix_coefficients` pairs.
 An incomplete pair or a zero presence flag means absent: its value is neither
 read nor validated. Present codes must be in 0..255; otherwise creation returns
-`INVALID_INPUT`. Code 2 means absent. Matrix 0 is a present code, for which
-pixtreme currently has no token; it gives unknown, as does any unmappable
-fallback code. The previous 48-byte options supply no fallback.
-This addition preserves ABI 9. Consumers that use fallback must set their
-dependency minimum to a released version providing these fields, because an
-older ABI-9 library ignores unknown trailing input bytes.
+`INVALID_INPUT`. Code 2 means absent. Matrix 0 (Identity) is a present code.
+For a picture that declares no matrix, it selects a GBR format when the picture
+is 4:4:4; otherwise the picture keeps its YUV or gray format and an unknown
+matrix. Any other code without a pixtreme token gives unknown. Options whose
+`struct_size` ends before these pairs supply no fallback.
 
 The decoder retains an access unit's owner record once when it queues the
 input, never for an input it refuses before queueing, and releases it once
@@ -349,7 +352,10 @@ hold. Before reading on another CUDA stream, order that stream after the write
 (`wait`), record the reads (`record_stream`), and release the last reference on
 the stream of the last read (`release(stream)` or `pixtreme_ndarray_release`):
 the decoder frees the memory after that stream's preceding work and never
-waits for it on the host. The release orders the release stream after the
+waits for it on the host. These operations take a pixtreme stream handle; pass
+a CUDA stream through `pixtreme::cuda::stream_borrow` (C:
+`pixtreme_cuda_stream_borrow`) and keep the CUDA stream alive while the handle
+is in use. The release orders the release stream after the
 decoder's write, so work queued later on that stream waits for the write even
 when the array was released without a read. The destructor and `pixtreme_ndarray_destroy`
 release on the legacy default stream, so after a last read on another stream,
@@ -380,7 +386,7 @@ writes in each picture's use records before returning a tuple of
 ```python
 from pixtreme.transport.nvdec import DecoderSession
 
-with DecoderSession(threads=0, device=0, output_layer_set_index=0,
+with DecoderSession(threads=0, device="cuda:0", output_layer_set_index=0,
                     output_surfaces=4, codec="hevc",
                     output_motion_and_residual=False,
                     fallback_color_primaries=None,
@@ -395,6 +401,11 @@ with DecoderSession(threads=0, device=0, output_layer_set_index=0,
         picture = record.take_picture()  # a pixtreme.PixelBuffer
 ```
 
+`device` selects a CUDA device as pixtreme does: pass
+`pixtreme.core.Device("cuda", N)` or the string `"cuda:N"`; it defaults to
+`"cuda:0"`. pixtreme converts the value, so an integer raises the same
+`ValueError` as pixtreme's own operations, and a device of another backend
+raises `ValueError`. `is_supported` takes the same `device` argument.
 `output_surfaces` is required and names the number of pictures the decoder can
 lend at once. `codec` defaults to `"hevc"`; the other names are `"h264"`,
 `"vp8"`, `"vp9"`, `"av1"`, `"mpeg1"`, `"mpeg2"`, `"mpeg4"` (MPEG-4 Part 2),
@@ -454,7 +465,7 @@ numeric codec values 0 through 9 (`hevc`, `h264`, `vp8`, `vp9`, `av1`, `mpeg1`,
 decoder or CUDA context. Creation and the support query use this same library
 operation to recognize codec names.
 
-`is_supported(codec, chroma_format, bit_depth, width, height, device=0)`
+`is_supported(codec, chroma_format, bit_depth, width, height, device="cuda:0")`
 answers whether the device's NVDEC can decode such a stream and the decoder
 can lend its pictures; `chroma_format` is `"4:0:0"`, `"4:2:0"`, `"4:2:2"` or
 `"4:4:4"`, and `width` and `height` are the coded size. `DecoderError` has
