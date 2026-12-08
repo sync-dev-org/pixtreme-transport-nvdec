@@ -12,7 +12,7 @@ Install from PyPI:
 pip install pixtreme-transport-nvdec
 ```
 
-For a uv project, use `uv add pixtreme-transport-nvdec`. The installer resolves the `pixtreme>=3.2.1` dependency from PyPI. CuPy is not a dependency of this package or of pixtreme; install it yourself only when your own code uses CuPy arrays. The transport core is not required for the decoder's Python API. The same wheel is also attached to each [GitHub Release](https://github.com/sync-dev-org/pixtreme-transport-nvdec/releases) with its SHA-256 checksum.
+For a uv project, use `uv add pixtreme-transport-nvdec`. The installer resolves the `pixtreme>=3.3.0` dependency from PyPI. CuPy is not a dependency of this package or of pixtreme; install it yourself only when your own code uses CuPy arrays. The transport core is not required for the decoder's Python API. The same wheel is also attached to each [GitHub Release](https://github.com/sync-dev-org/pixtreme-transport-nvdec/releases) with its SHA-256 checksum.
 
 ## Supported environments
 
@@ -40,12 +40,12 @@ Each [GitHub Release](https://github.com/sync-dev-org/pixtreme-transport-nvdec/r
 provides a prebuilt Linux x86_64 SDK. C and C++ applications can use its
 installed CMake package without installing Python wheels or compiling either
 library. Obtain pixtreme's SDK separately and extract both SDKs into one prefix.
-For a release built with pixtreme 3.2.1, run the following commands in a new
+For a release built with pixtreme 3.3.0, run the following commands in a new
 directory, replacing `X.Y.Z` with the decoder release version:
 
 ```bash
 nvdec_version=X.Y.Z
-pixtreme_version=3.2.1
+pixtreme_version=3.3.0
 nvdec_release="https://github.com/sync-dev-org/pixtreme-transport-nvdec/releases/download/v$nvdec_version"
 pixtreme_release="https://github.com/sync-dev-org/pixtreme/releases/download/v$pixtreme_version"
 native_prefix="$PWD/native-sdk"
@@ -403,9 +403,11 @@ with DecoderSession(threads=0, device="cuda:0", output_layer_set_index=0,
 
 `device` selects a CUDA device as pixtreme does: pass
 `pixtreme.core.Device("cuda", N)` or the string `"cuda:N"`; it defaults to
-`"cuda:0"`. pixtreme converts the value, so an integer raises the same
-`ValueError` as pixtreme's own operations, and a device of another backend
-raises `ValueError`. `is_supported` takes the same `device` argument.
+`"cuda:0"`. pixtreme's public type conversion rejects an integer (including
+`True`) with `TypeError`; the error names `device` and the accepted
+`pixtreme.core.Device` type. A malformed device string such as `"cuda:-1"`
+or a device of another backend raises `ValueError`.
+`is_supported` takes the same `device` argument.
 `output_surfaces` is required and names the number of pictures the decoder can
 lend at once. `codec` defaults to `"hevc"`; the other names are `"h264"`,
 `"vp8"`, `"vp9"`, `"av1"`, `"mpeg1"`, `"mpeg2"`, `"mpeg4"` (MPEG-4 Part 2),
