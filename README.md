@@ -12,7 +12,7 @@ Install from PyPI:
 pip install pixtreme-transport-nvdec
 ```
 
-For a uv project, use `uv add pixtreme-transport-nvdec`. The installer resolves the `pixtreme>=3.11.2` dependency from PyPI. CuPy is not a dependency of this package or of pixtreme; install it yourself only when your own code uses CuPy arrays. The transport core is not required for the decoder's Python API. The same wheel is also attached to each [GitHub Release](https://github.com/sync-dev-org/pixtreme-transport-nvdec/releases) with its SHA-256 checksum.
+For a uv project, use `uv add pixtreme-transport-nvdec`. The installer resolves the `pixtreme>=3.12.0` dependency from PyPI. CuPy is not a dependency of this package or of pixtreme; install it yourself only when your own code uses CuPy arrays. The transport core is not required for the decoder's Python API. The same wheel is also attached to each [GitHub Release](https://github.com/sync-dev-org/pixtreme-transport-nvdec/releases) with its SHA-256 checksum.
 
 ## Supported environments
 
@@ -40,12 +40,12 @@ Each [GitHub Release](https://github.com/sync-dev-org/pixtreme-transport-nvdec/r
 provides a prebuilt Linux x86_64 SDK. C and C++ applications can use its
 installed CMake package without installing Python wheels or compiling either
 library. Obtain pixtreme's SDK separately and extract both SDKs into one prefix.
-For a release built with pixtreme 3.11.2, run the following commands in a new
+For a release built with pixtreme 3.12.0, run the following commands in a new
 directory, replacing `X.Y.Z` with the decoder release version:
 
 ```bash
 nvdec_version=X.Y.Z
-pixtreme_version=3.11.2
+pixtreme_version=3.12.0
 nvdec_release="https://github.com/sync-dev-org/pixtreme-transport-nvdec/releases/download/v$nvdec_version"
 pixtreme_release="https://github.com/sync-dev-org/pixtreme/releases/download/v$pixtreme_version"
 native_prefix="$PWD/native-sdk"
@@ -355,7 +355,11 @@ the decoder frees the memory after that stream's preceding work and never
 waits for it on the host. These operations take a pixtreme stream handle; pass
 a CUDA stream through `pixtreme::cuda::stream_borrow` (C:
 `pixtreme_cuda_stream_borrow`) and keep the CUDA stream alive while the handle
-is in use. The release orders the release stream after the
+is in use. A handle borrowed without an owner suffices for them. pixtreme 3.12.0
+and later reject such a handle for a non-default CUDA stream in image
+processing, allocation and graph recording: to pass the stream to those pixtreme
+operations as well, borrow it with a `pixtreme_cuda_owner_t` whose callbacks
+retain and release the stream. The release orders the release stream after the
 decoder's write, so work queued later on that stream waits for the write even
 when the array was released without a read. The destructor and `pixtreme_ndarray_destroy`
 release on the legacy default stream, so after a last read on another stream,
