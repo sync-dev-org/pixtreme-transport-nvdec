@@ -12,7 +12,7 @@ Install from PyPI:
 pip install pixtreme-transport-nvdec
 ```
 
-For a uv project, use `uv add pixtreme-transport-nvdec`. The installer resolves the `pixtreme>=3.14.2` dependency from PyPI. CuPy is not a dependency of this package or of pixtreme; install it yourself only when your own code uses CuPy arrays. The transport core is not required for the decoder's Python API. The same wheel is also attached to each [GitHub Release](https://github.com/sync-dev-org/pixtreme-transport-nvdec/releases) with its SHA-256 checksum.
+For a uv project, use `uv add pixtreme-transport-nvdec`. The installer resolves the `pixtreme>=3.15.0` dependency from PyPI. CuPy is not a dependency of this package or of pixtreme; install it yourself only when your own code uses CuPy arrays. The transport core is not required for the decoder's Python API. The same wheel is also attached to each [GitHub Release](https://github.com/sync-dev-org/pixtreme-transport-nvdec/releases) with its SHA-256 checksum.
 
 ## Supported environments
 
@@ -40,12 +40,12 @@ Each [GitHub Release](https://github.com/sync-dev-org/pixtreme-transport-nvdec/r
 provides a prebuilt Linux x86_64 SDK. C and C++ applications can use its
 installed CMake package without installing Python wheels or compiling either
 library. Obtain pixtreme's SDK separately and extract both SDKs into one prefix.
-For a release built with pixtreme 3.14.2, run the following commands in a new
+For a release built with pixtreme 3.15.0, run the following commands in a new
 directory, replacing `X.Y.Z` with the decoder release version:
 
 ```bash
 nvdec_version=X.Y.Z
-pixtreme_version=3.14.2
+pixtreme_version=3.15.0
 nvdec_release="https://github.com/sync-dev-org/pixtreme-transport-nvdec/releases/download/v$nvdec_version"
 pixtreme_release="https://github.com/sync-dev-org/pixtreme/releases/download/v$pixtreme_version"
 native_prefix="$PWD/native-sdk"
@@ -153,6 +153,16 @@ later units carry in band in effect, such as an SPS that changes the colour
 declaration; a different configuration replaces the parameter sets that have
 its identifiers. The decoder keeps the record of the configuration it used last
 across `discontinuity`.
+When the decoder refuses an H.264 or H.265 unit, the parameter sets that it
+read from the unit and its configuration stay in effect for later units, so a
+stream that sends them once keeps decoding after a damaged first access unit.
+For H.264 the decoder keeps the sets it read before the error. For H.265 it
+reads the configuration first, then the access unit in NAL order, including
+sets after a damaged slice. A set replaces the previous definition only
+when the decoder can read its required syntax. This also applies to upper
+layers when recovering with output layer set zero.
+After it refuses a unit that brought a configuration to use, the decoder uses
+the next configuration it receives, even one it used before.
 
 Set `output_motion_and_residual=true` to produce H.265 motion vectors and
 residual. The default skips CABAC analysis, its uploads and the motion and
@@ -213,9 +223,12 @@ Nonzero indices output the pictures selected by the VPS output flags,
 including sets that output both layers or only the upper SHVC layer. Pictures
 with the same POC are returned in increasing layer-ID order. Reference-only
 pictures are decoded without lending a surface; the number of pictures lent
-at once applies to the entire decoder. An index absent from a newly active
-VPS reports its exact value and absence as a recoverable error. Later AUs
-using a VPS that contains the index can still be decoded.
+at once applies to the entire decoder. An inter-layer reference requires a
+picture from the same AU. If that picture is missing, the decoder reports
+the missing reference even if a previous AU had the same POC.
+When the active VPS lacks the requested output layer set or its required
+display ordering, the decoder reports the index in a recoverable
+`invalid_input` error. Decoding can continue with a VPS that supplies it.
 Scalable Main 4:4:4 accepts matching 8-bit 4:2:0, 4:2:2 or 4:4:4 layers,
 subject to the active GPU's NVDEC capability query. Spatially different SHVC
 layers, unequal layer chroma formats, non-eight-bit Scalable Main 4:4:4,
