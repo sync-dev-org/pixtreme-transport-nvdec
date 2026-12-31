@@ -226,22 +226,29 @@ rejected at parameter sets.
 order without waiting for GPU completion. A frame carries no CUDA event: the
 decoder records its writes on its streams as pixtreme use records of the
 picture's `PixelBuffer` and of each NDArray that `mv()` and `residual()`
-return, and a reader orders its stream after them. Metadata defined by H.265 syntax is
+return, and a reader orders its stream after them. Metadata specific to H.265 is
 optional: on H.265 frames `vui_timing()` and `pic_struct()` can be empty,
 and `missing_slices` and `faulty_reference` are empty when analysis was not
-requested. Every other H.265 field holds a value; frames of the other codecs hold none of
-them, and their `mv()` and `residual()` throw a recoverable `InvalidState`
-error. An H.264 or MPEG-2 stream whose fields are separate pictures passes one
-field's unit per call; the frame of two fields carries its first field's input
-values. As libvpx and libaom output, a VP9 input returns its last frame when
+requested. The other H.265-only fields hold a value on H.265 frames.
+For other codecs, `mv()` and `residual()` throw a recoverable
+`InvalidState` error. An H.264 or MPEG-2 stream whose fields are separate
+pictures passes one field's unit per call. The frame of two fields carries its
+first field's input values. As libvpx and libaom output, a VP9 input returns its last frame when
 that frame is shown, and an AV1 temporal unit the last frame it shows; a hidden
 frame returns none, and a frame shown again with `show_existing_frame` carries
 the input values of the call that shows it. Its `PixelBuffer` shares a single
 map with earlier loans of that picture, while each loan uses its own lending
-slot and each frame keeps its own input values. Each frame's read-only `slice_type()`
-returns its first slice segment's HEVC value (0 = B, 1 = P, 2 = I). Read-only
-`nal_unit_type()` returns the picture's slice-segment NAL unit type as an
-integer, including IDR (19, 20), CRA (21), BLA (16–18), and non-IRAP types.
+slot and each frame keeps its own input values.
+
+`slice_type()` and `nal_unit_type()` are read-only and present together on
+H.264 and H.265 frames. Other codecs leave both absent. Check the decoder's
+codec before interpreting them. H.264 returns the first slice's raw
+`slice_type` (0–9, with 0 or 5 for P, 1 or 6 for B, and 2 or 7 for I)
+and its NAL unit type (5 for IDR, 1 for a non-IDR slice). A frame of two
+separately coded H.264 fields uses the first field's values, even when the
+second field is not IDR. H.265 returns the first slice segment's `slice_type`
+(0 = B, 1 = P, 2 = I) and the picture's NAL unit type, including IDR
+(19, 20), CRA (21), BLA (16–18), and non-IRAP types.
 Read-only `general_profile_idc()` and `general_profile_compatibility_flags()`
 return the picture's SPS values as `std::optional<int>` and
 `std::optional<std::uint32_t>`. Compatibility flag j is bit j. Both hold a
@@ -448,18 +455,19 @@ and `flush` hold later pictures back; release one and call `decode` or `flush`
 again, until `flush` returns an empty tuple. A PixelBuffer stays valid after
 `close()` and after the session is released.
 
-Records expose metadata, including read-only `slice_type` with the same HEVC
-values, read-only integer `nal_unit_type`, and read-only `vui_timing` as an
-integer `(num_units_in_tick, time_scale)` tuple or `None` when not signalled,
-plus the functions `mv()` and `residual()`.
+Records expose the same read-only `slice_type` and `nal_unit_type` as the
+native interfaces, interpreted according to the session's codec.
+`vui_timing` is a read-only integer `(num_units_in_tick, time_scale)` tuple
+when the H.265 SPS signals it.
 Read-only `general_profile_idc` and `general_profile_compatibility_flags` are
 integers from that picture's SPS, with compatibility flag j at bit j, or
 `None` for codecs other than H.265. They remain available without motion and
 residual output, for field pictures and for every output layer, including
 multilayer SPS values inherited from VPS. Interpret them using H.265 Annex A;
 the decoder does not infer profile names.
-Fields defined by H.265 syntax are typed as optional; H.265 records show a
-value in each of them, except `vui_timing` and `pic_struct` when not signalled.
+H.265-only fields are typed as optional. On H.265 records, `vui_timing` and
+`pic_struct` are `None` when their syntax is absent. `missing_slices` and
+`faulty_reference` are `None` when analysis is disabled.
 `mv()` and `residual()` return the wrapper's NDArrays as float32
 `pixtreme.NDArray` values after the writes in their use records complete, and
 are the only motion and residual outputs. The Python API does not import the
